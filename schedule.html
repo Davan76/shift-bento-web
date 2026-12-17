@@ -120,8 +120,10 @@ tfoot td.nm{z-index:5;color:var(--fg)}
 td.lv{background:var(--leave)!important;color:#1a1400!important;font-weight:700}
 .dayb{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:4px 0;font-size:13px;line-height:1.1}
 .dayb small{display:block;font-size:10px;color:var(--muted)}
-.dayb.on{background:#e5484d;border-color:#e5484d;color:#fff}
-.dayb.on small{color:#fff}
+.dayb.on{background:var(--leave);border-color:var(--leave);color:#1a1400;font-weight:700}
+.dayb.on small{color:#1a1400}
+.dayb:disabled{background:#d5d8de;border-color:#aeb4bf;color:#364152;opacity:1;cursor:not-allowed}
+.dayb:disabled small{color:#364152}
 .pt{width:100%;border-collapse:collapse}
 .pt th,.pt td{padding:3px 4px;text-align:left;font-size:13px}
 .pt th{color:var(--muted);font-weight:500;font-size:12px}
@@ -449,7 +451,7 @@ function bodyHtml(){
   const baseP=mo.people.find(p=>p.cat==='日1'), b0=baseP?restOf(mo.rows[baseP.id]):null;
   let h='<thead><tr><th class="nm">姓名</th>';
   for(let d=1;d<=n;d++){ const w=wday(mo.y,mo.m,d), isH=hol.has(dkey(mo.y,mo.m,d)); const lv=myLeave.includes(d); h+=`<th class="${lv?'lvh':isH?'ho':w===0||w===6?'we':''}">${d}<span>${'日一二三四五六'[w]}</span></th>`; }
-  h+=`<th class="rd" title="本月休息天數${b0===null?'':'（基準：日班 B01 休 '+b0+' 天）'}">休${b0===null?'':'<span>基準 '+b0+'</span>'}</th></tr></thead><tbody>`;
+  h+=`<th class="rd" title="班表休息＋登記排休，同一天只算一次${b0===null?'':'（基準：日班 B01 休 '+b0+' 天）'}">休假合計${b0===null?'':'<span>基準 '+b0+'</span>'}</th></tr></thead><tbody>`;
   const leaveSet=leaveKeys(mo.y,mo.m);
   let key=null; const rowsHtml=[]; let lastIdx=-1;
   sorted.forEach((p,idx)=>{
@@ -460,13 +462,16 @@ function bodyHtml(){
     const nextK=sorted[idx+1]?(sorted[idx+1].tail?'tail':sorted[idx+1].cat):null;
     const dim_=q&&!p.name.includes(q)?' dim':'';
     let t=`<tr class="${nextK!==k?'last':''}${dim_}${p.id===S.me?' me':''}"><th class="nm mk${mk}" style="background:${bg}"><button data-act="person" data-p="${esc(p.id)}" title="${esc(p.name)}">${esc(p.name)}</button></th>`;
+    let totalRest=0;
     for(let d=1;d<=n;d++){
       const s=r[d-1]||'B02W01', b=pb(s), a=pa(s), rest=a[0]==='H';
       const cls=rest?'t-rest':b==='B01'?'t-day':b==='B02'?'t-early':b==='B03'?'t-mid':'t-night';
-      const flags=(bs[d-1]&&bs[d-1]!==s?' adj':'')+(bad.has(p.id+':'+d)?' bad':'')+(leaveSet.has(p.id+':'+d)?' lv':'')+(S.pick&&S.pick.p===p.id&&S.pick.d===d?' pick':'');
-      t+=`<td class="c ${cls}${flags}" data-p="${esc(p.id)}" data-d="${d}" title="${esc(p.name)} ${d} 日 ${rest?'休':(BLABEL[b]||b)}">${rest?'休':BLABEL[b]||b}</td>`;
+      const planned=leaveSet.has(p.id+':'+d)&&!rest;
+      if(rest||planned) totalRest++;
+      const flags=(bs[d-1]&&bs[d-1]!==s?' adj':'')+(bad.has(p.id+':'+d)?' bad':'')+(planned?' lv':'')+(S.pick&&S.pick.p===p.id&&S.pick.d===d?' pick':'');
+      t+=`<td class="c ${cls}${flags}" data-p="${esc(p.id)}" data-d="${d}" title="${esc(p.name)} ${d} 日 ${planned?'排休（原班別：'+(BLABEL[b]||b)+'）':rest?'班表休':(BLABEL[b]||b)}">${rest||planned?'休':BLABEL[b]||b}</td>`;
     }
-    { const rt=restOf(r), bad=b0!==null&&rt!==b0; t+=`<td class="rd${bad?' rdbad':''}"${bad?` title="與日班 B01 的 ${b0} 天不同（${rt>b0?'多 '+(rt-b0):'少 '+(b0-rt)} 天）"`:''}>${rt}</td>`; }
+    { const rt=restOf(r), bad=b0!==null&&rt!==b0; t+=`<td class="rd${bad?' rdbad':''}" title="班表休 ${rt} 天；另計排休 ${totalRest-rt} 天${bad?`；班表休與日班基準 ${b0} 天不同`:''}">${totalRest}</td>`; }
     t+='</tr>';
     rowsHtml.push(t);
   });
@@ -503,7 +508,7 @@ function personDlg(pid){
   for(let d=1;d<=n;d++){ const s=r[d-1],b=pb(s),a=pa(s),rest=a[0]==='H'; const bg=rest?'t-rest':b==='B01'?'t-day':b==='B02'?'t-early':b==='B03'?'t-mid':'t-night';
     cal+=`<div style="background:${rest?'var(--t-rest)':'transparent'}"><b>${d}</b>${rest?'休':BLABEL[b]}${rest?'':`<b>${b}</b>`}</div>`; }
   const gl=p.tail?'表尾（'+GNAME[p.cat]+'）':GNAME[p.cat];
-  openModal(`<h2>${esc(p.name)}・${monthLabel(mo)}</h2><div class="note">${esc(gl)}　休息 ${st.h5+st.h3+st.h1} 天</div><div class="cal">${cal}</div>
+  openModal(`<h2>${esc(p.name)}・${monthLabel(mo)}</h2><div class="note">${esc(gl)}　班表休息 ${st.h5+st.h3+st.h1} 天</div><div class="cal">${cal}</div>
   ${iss.length?`<h4>這個人的違規</h4><div class="list bad">${iss.map(x=>`<div>${esc(x.msg)}</div>`).join('')}</div>`:''}
   <div class="acts"><button class="btn" data-act="close">關閉</button></div>`);
 }
@@ -606,6 +611,22 @@ function importPeople(){
 
 
 // ---------- 排休（每人一份文件，寫入者只能是自己的帳號） ----------
+function scheduledRest(mo,pid,d){
+  const code=(mo.rows[pid]||[])[d-1]; return typeof code==='string'&&pa(code)[0]==='H';
+}
+function leaveDayHtml(mo,pid,d,cur){
+  const locked=scheduledRest(mo,pid,d), on=!locked&&cur.includes(d);
+  return `<div><button type="button" class="dayb${on?' on':''}" data-act="lvday" data-d="${d}" aria-pressed="${on}"${locked?' disabled title="班表休息日，不需再排休"':''}>${d}<small>${locked||on?'休':'日一二三四五六'[wday(mo.y,mo.m,d)]}</small></button></div>`;
+}
+function selectedLeaveDays(mo,pid,previous){
+  const n=dim(mo.y,mo.m), days=new Set();
+  for(const btn of document.querySelectorAll('#lvcal .dayb.on:not(:disabled)')){
+    const d=+btn.dataset.d; if(Number.isInteger(d)&&d>=1&&d<=n&&!scheduledRest(mo,pid,d)) days.add(d);
+  }
+  // 保留既有且與班表休息重疊的紀錄；鎖定格不新增紀錄，也不因改其他日期被清除。
+  for(const d of previous||[]) if(Number.isInteger(d)&&d>=1&&d<=n&&scheduledRest(mo,pid,d)) days.add(d);
+  return [...days].sort((a,b)=>a-b);
+}
 function leaveKeys(y,m){
   const set=new Set(), mm=mid(y,m);
   for(const uid of Object.keys(S.leave)){ const d=S.leave[uid]; if(!d||!d.personId||!d.dates) continue;
@@ -628,8 +649,8 @@ function leaveDlg(){
   }
   const mine=S.leave[S.uid]||{}, n=dim(mo.y,mo.m), cur=((mine.dates||{})[mid(mo.y,mo.m)])||[];
   let cal=['日','一','二','三','四','五','六'].map(x=>`<div class="h">${x}</div>`).join('')+'<div style="background:none"></div>'.repeat(wday(mo.y,mo.m,1));
-  for(let d=1;d<=n;d++){ const on=cur.includes(d); cal+=`<div><button type="button" class="dayb${on?' on':''}" data-act="lvday" data-d="${d}" aria-pressed="${on}">${d}<small>${'日一二三四五六'[wday(mo.y,mo.m,d)]}</small></button></div>`; }
-  openModal(`<h2>我的排休・${monthLabel(mo)}</h2><p class="note">${esc(me.name)}，點日期可以切換排休。班表上會用紅點標示，不影響自動排班。</p>
+  for(let d=1;d<=n;d++) cal+=leaveDayHtml(mo,me.id,d,cur);
+  openModal(`<h2>我的排休・${monthLabel(mo)}</h2><p class="note">${esc(me.name)}，點日期可以切換排休。灰色是班表原有休息日，不能選；另外選的排休用黃底標示，不改原班別。</p>
   <div class="cal" id="lvcal">${cal}</div>
   <div class="acts"><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="lvsave">儲存排休</button></div>`);
 }
@@ -646,14 +667,14 @@ async function leaveVerify(){
 async function leaveSave(){
   const mo=curMonth(), me=boundPerson();
   if(!me){ toast('請先核定工號'); return; }
-  const days=[...document.querySelectorAll('#lvcal .dayb.on')].map(b=>+b.dataset.d).sort((x,y)=>x-y);
+  const days=selectedLeaveDays(mo,me.id,(((S.leave[S.uid]||{}).dates||{})[mid(mo.y,mo.m)])||[]);
   const prev=clone(S.leave[S.uid]||{}), dates=prev.dates||{}, key=mid(mo.y,mo.m);
   if(days.length) dates[key]=days; else delete dates[key];
   const doc={personId:me.id,name:me.name,dates,updated:Date.now()};
   try{ await S.db.doc('leave/'+S.uid).set(doc); S.leave[S.uid]=doc; closeModal(); render(); toast('已儲存排休（'+me.name+'，'+days.length+' 天）'); }
   catch(e){ toast('儲存失敗：'+((e&&e.code)||(e&&e.message)||e)); }
 }
-function leaveToggle(btn){ const on=!btn.classList.contains('on'); btn.classList.toggle('on',on); btn.setAttribute('aria-pressed',on); }
+function leaveToggle(btn){ if(btn.disabled) return; const on=!btn.classList.contains('on'); btn.classList.toggle('on',on); btn.setAttribute('aria-pressed',on); const mo=curMonth(), d=+btn.dataset.d; btn.querySelector('small').textContent=on?'休':'日一二三四五六'[wday(mo.y,mo.m,d)]; }
 
 // ---------- 事件 ----------
 document.addEventListener('click',e=>{
@@ -1133,14 +1154,14 @@ function leaveDlg(){
   const mo=curMonth(); if(!mo) return;
   const n=dim(mo.y,mo.m), mm=mid(mo.y,mo.m), cur=(((S.leave[S.me]||{}).dates||{})[mm])||[];
   let cal=['日','一','二','三','四','五','六'].map(x=>`<div class="h">${x}</div>`).join('')+'<div style="background:none"></div>'.repeat(wday(mo.y,mo.m,1));
-  for(let d=1;d<=n;d++){ const on=cur.includes(d); cal+=`<div><button type="button" class="dayb${on?' on':''}" data-act="lvday" data-d="${d}" aria-pressed="${on}">${d}<small>${'日一二三四五六'[wday(mo.y,mo.m,d)]}</small></button></div>`; }
+  for(let d=1;d<=n;d++) cal+=leaveDayHtml(mo,S.me,d,cur);
   const me=S.cfg.people.find(p=>p.id===S.me);
-  openModal(`<h2>我的排休・${monthLabel(mo)}</h2><p class="note">${esc(me?me.name:'')}，點日期切換排休。班表上會用紅點標示，不影響自動排班。</p><div class="cal" id="lvcal">${cal}</div><div class="acts"><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="lvsave">儲存排休</button></div>`);
+  openModal(`<h2>我的排休・${monthLabel(mo)}</h2><p class="note">${esc(me?me.name:'')}，點日期切換排休。灰色是班表原有休息日，不能選；另外選的排休用黃底標示，不改原班別。</p><div class="cal" id="lvcal">${cal}</div><div class="acts"><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="lvsave">儲存排休</button></div>`);
 }
 async function leaveSave(){
   const mo=curMonth(); if(!mo||!S.me) return;
   const emp=sessionStorage.getItem('shift_emp')||'';
-  const days=[...document.querySelectorAll('#lvcal .dayb.on')].map(b=>+b.dataset.d).sort((x,y)=>x-y);
+  const days=selectedLeaveDays(mo,S.me,(((S.leave[S.me]||{}).dates||{})[mid(mo.y,mo.m)])||[]);
   try{
     const r=await fetch(API+'/api/leave',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({emp,month:mid(mo.y,mo.m),days})});
     const j=await r.json();
