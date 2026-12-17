@@ -171,7 +171,7 @@ async function encUnlock(id){
 }
 
 const f=document.getElementById('gateform'), inp=document.getElementById('gatein'), err=document.getElementById('gateerr');
-try{ sessionStorage.removeItem('shift_me'); sessionStorage.removeItem('shift_k'); sessionStorage.removeItem('shift_emp'); }catch(e){}
+try{ sessionStorage.removeItem('shift_me'); sessionStorage.removeItem('shift_k'); sessionStorage.removeItem('shift_emp'); sessionStorage.removeItem('shift_leave_notice'); }catch(e){}
 f.addEventListener('submit',async e=>{
   e.preventDefault();
   let v=(inp.value||'').trim().toLowerCase(); if(/^\d+$/.test(v)) v='c'+v;
@@ -179,7 +179,7 @@ f.addEventListener('submit',async e=>{
   err.textContent='確認中，請稍候…';
   let res=null; try{ res=await encUnlock(v); }catch(x){ res=null; }
   if(!res){ err.textContent='工號不正確，或不在名單上'; inp.select(); return; }
-  try{ sessionStorage.setItem('shift_me',res.pid); sessionStorage.setItem('shift_k',res.k); sessionStorage.setItem('shift_emp',v); }catch(x){}
+  try{ sessionStorage.setItem('shift_me',res.pid); sessionStorage.setItem('shift_k',res.k); sessionStorage.setItem('shift_emp',v); sessionStorage.setItem('shift_leave_notice','pending'); }catch(x){}
   location.href='schedule.html';
 });
 setTimeout(()=>inp.focus(),50);

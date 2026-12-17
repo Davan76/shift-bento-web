@@ -153,9 +153,16 @@ td.rd.rdbad{background:#cc4a4a;color:#fff}
 .lgt tr.lga td{opacity:.85}
 
 .leave-warning{color:#b91c1c;background:#fff;font-size:24px;font-weight:800;border-radius:3px;padding:0 3px}
+#login-leave-notice{width:min(460px,calc(100% - 32px));margin:auto;border:1px solid var(--line);color:var(--fg)}
+#login-leave-notice::backdrop{background:rgba(0,0,0,.52)}
 </style>
 <div id="app"></div>
 <div id="modal"></div>
+<dialog id="login-leave-notice" class="dlg" aria-labelledby="login-leave-title">
+  <h2 id="login-leave-title">排休登記提醒</h2>
+  <p class="note" id="login-leave-copy"></p>
+  <form method="dialog" class="acts"><button type="submit" class="btn pri" autofocus>我已確認，進入班表</button></form>
+</dialog>
 <div id="pop"></div>
 <script>
 (function(){
@@ -678,11 +685,17 @@ async function leaveSave(){
 function leaveToggle(btn){ if(btn.disabled) return; const on=!btn.classList.contains('on'); btn.classList.toggle('on',on); btn.setAttribute('aria-pressed',on); const mo=curMonth(), d=+btn.dataset.d; btn.querySelector('small').textContent=on?'休':'日一二三四五六'[wday(mo.y,mo.m,d)]; }
 
 const leavePolicyNote='僅限登記輪班少休的天數，<strong class="leave-warning">禁止登記特休</strong>。';
-function leaveConfirmDlg(){
-  openModal(`<h2 id="leave-confirm-title">排休登記提醒</h2><p class="note">${leavePolicyNote}</p><div class="acts"><button type="button" class="btn" data-act="close">取消</button><button type="button" class="btn pri" data-act="lvcontinue">我已確認，繼續</button></div>`,e=>{
-    e.querySelector('[role="dialog"]').setAttribute('aria-labelledby','leave-confirm-title');
-    e.querySelector('[data-act="close"]').focus();
-  });
+function showLoginLeaveNotice(){
+  if(!S.me) return;
+  try{ if(sessionStorage.getItem('shift_leave_notice')!=='pending') return; }catch(e){ return; }
+  const dlg=$('#login-leave-notice');
+  if(dlg.open) return;
+  $('#login-leave-copy').innerHTML=leavePolicyNote;
+  dlg.addEventListener('cancel',e=>e.preventDefault());
+  dlg.querySelector('form').addEventListener('submit',()=>{
+    try{ sessionStorage.removeItem('shift_leave_notice'); }catch(e){}
+  },{once:true});
+  dlg.showModal();
 }
 
 // ---------- 事件 ----------
@@ -710,7 +723,7 @@ document.addEventListener('click',e=>{
   if(act==='admlogin'){ if(typeof admLogin==='function') admLogin(); return; }
   if(act==='admverify'){ if(typeof admVerify==='function') admVerify(); return; }
   if(act==='admimport'){ if(typeof admImport==='function') admImport(); return; }
-  if(act==='leave') return leaveConfirmDlg(); if(act==='lvcontinue'&&$('#leave-confirm-title')) return leaveDlg(); if(act==='lvsave') return leaveSave(); if(act==='lvverify') return leaveVerify(); if(act==='lvday') return leaveToggle(t);
+  if(act==='leave') return leaveDlg(); if(act==='lvsave') return leaveSave(); if(act==='lvverify') return leaveVerify(); if(act==='lvday') return leaveToggle(t);
   if(act==='gen') return genDlg(); if(act==='dogen') return genApply();
   if(act==='swap') return swapDlg(); if(act==='doswap') return doSwapApply(); if(act==='undo') return undoApply();
   if(act==='settings') return settingsDlg(); if(act==='savecfg') return saveSettings();
@@ -722,17 +735,7 @@ document.addEventListener('input',e=>{
   if(e.target.id==='q'){ S.q=e.target.value; const pos=e.target.selectionStart; render(); const q=$('#q'); q.focus(); q.setSelectionRange(pos,pos); }
 });
 document.addEventListener('change',e=>{ if(e.target.closest('#sprev,.dlg')&&S.modal&&$('#sgo')&&e.target.closest('.dlg')&&(e.target.matches('#sa,#sb,#sd1,#sd2,input[name=mode]'))) swapPrev(); });
-document.addEventListener('keydown',e=>{
-  const title=$('#leave-confirm-title');
-  if(title&&e.key==='Tab'){
-    const buttons=Array.from(title.closest('[role="dialog"]').querySelectorAll('button'));
-    const index=buttons.indexOf(document.activeElement);
-    e.preventDefault();
-    buttons[(index+(e.shiftKey?-1:1)+buttons.length)%buttons.length].focus();
-    return;
-  }
-  if(e.key==='Escape'){ if(S.modal) closeModal(); else { closePop(); render(); } }
-});
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ if($('#login-leave-notice').open) return; if(S.modal) closeModal(); else { closePop(); render(); } } });
 
 // ---------- 進入關卡：先輸入自己的工號 ----------
 function gateSaved(){ try{ return sessionStorage.getItem('shift_me')||null; }catch(e){ return null; } }
@@ -761,8 +764,8 @@ function meName(){ const p=S.me&&S.cfg.people.find(x=>x.id===S.me); return p?p.n
 // ---------- 啟動：先顯示範例，連上資料庫後換成真資料 ----------
 (async function start(){
   S.me=gateSaved();
-  if(!S.me) gateShow();
-  boot(); render();
+  if(!S.me){ gateShow(); return; }
+  boot(); render(); showLoginLeaveNotice();
   const timer=setTimeout(()=>{ S.slow=true; render(); },10000);
   try{
     const claude=window.claude; if(!claude||!claude.use){ clearTimeout(timer); return; }
