@@ -1,4 +1,4 @@
-<title>輪班便當 v1.991</title>
+<title>排班系統 v1.991</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
 <style>
@@ -44,6 +44,8 @@ h1{margin:0;font-size:22px;font-weight:700;letter-spacing:.04em}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
 .btn{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:6px 13px;font-weight:500}
 .btn:hover{border-color:var(--accent)}
+.btn[data-act="leave"]{font-size:26px;font-weight:700}
+.btn[data-act="admlogin"]{min-width:44px;min-height:44px;display:inline-grid;place-items:center}
 .btn.pri{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
 .btn.dng{color:var(--danger)}
 .btn:disabled{opacity:.4;cursor:default}
@@ -405,7 +407,7 @@ function topHtml(){
   const chips=[]; chips.push(S.demo?'<span class="chip warn">範例資料・不會儲存</span>':'<span class="chip on">已連線資料庫</span>');
   chips.push(S.canEdit?'<span class="chip on">編輯者</span>':'<span class="chip">組員</span>');
   if(meName()) chips.push('<button class="chip" data-act="logout">我是 '+esc(meName())+'（換人）</button>');
-  return `<header class="top"><div class="brand"><h1>輪班便當</h1><span class="tag">網頁版 v1.991</span></div>
+  return `<header class="top"><div class="brand"><h1>排班系統</h1><span class="tag">網頁版 v1.991</span></div>
   <div class="mnav"><button class="ib" data-act="prev" aria-label="上一個月" ${i<=0?'disabled':''}>‹</button>
   <strong>${mo?monthLabel(mo):'—'}<small>${mo?mo.y+'/'+p2(mo.m):''}</small></strong>
   <button class="ib" data-act="next" aria-label="下一個月" ${i<0||i>=list.length-1?'disabled':''}>›</button></div>
@@ -421,7 +423,7 @@ function barHtml(){
   if(S.dbOk&&mo) a+=`<button class="btn" data-act="leave">我的排休</button>`;
   // 匯出／匯入只對通過管理密碼驗證的人顯示；其他人只看到「管理」入口
   if(S.dbOk&&typeof exportLeaveCsv==='function'){
-    if(!S.adm) a+=`<button class="btn" data-act="admlogin">管理</button>`;
+    if(!S.adm) a+=`<button class="btn" data-act="admlogin" aria-label="管理員" title="管理員"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="7" r="3"/><path d="M3 19v-2a5 5 0 0 1 5-5h4m6 8 4-3v-4l-4-2-4 2v4l4 3z"/></svg></button>`;
     else { if(mo) a+=`<button class="btn" data-act="exportcsv">匯出排休 CSV</button><button class="btn" data-act="importcsv">匯入排休 CSV</button>`; a+=`<button class="btn" data-act="importsched">匯入班表</button><button class="btn" data-act="admlog">排休紀錄</button>`; }   // 沒有班表時也要能匯入第一份班表
   }
   if(S.canEdit&&mo){
@@ -436,7 +438,7 @@ function legendHtml(){
 }
 function bodyHtml(){
   if(typeof schedLoading!=='undefined'&&schedLoading) return '<div class="banner">班表載入中…</div>';
-  const mo=curMonth(); if(!mo) return '<div class="banner">還沒有班表。班表由管理者從 Excel 匯出後，在「管理」匯入。'+((typeof schedErr!=='undefined'&&schedErr)?'（'+esc(schedErr)+'）':'')+'</div>';
+  const mo=curMonth(); if(!mo) return '<div class="banner">還沒有班表。班表由管理者從 Excel 匯出後，在「排休計畫管理」匯入。'+((typeof schedErr!=='undefined'&&schedErr)?'（'+esc(schedErr)+'）':'')+'</div>';
   const n=dim(mo.y,mo.m), hol=new Set(S.cfg.holidays), tg=targets(S.cfg,mo.y,mo.m);
   // 全部組員的班表與排休互相可見（唯讀）；自己的那一列會標示
   const sorted=sortedPeople(mo.people);
@@ -699,7 +701,7 @@ function gateClear(){ try{ sessionStorage.removeItem('shift_me'); }catch(e){} }
 function gateShowUI(){
   if(document.querySelector('#gate')) return;
   const g=document.createElement('div'); g.id='gate'; g.className='gate';
-  g.innerHTML='<form class="gate-box" id="gateform" autocomplete="off"><h1>輪班便當</h1><p class="note">請輸入你的工號，才能看到班表</p><input class="field" id="gatein" type="tel" inputmode="numeric" pattern="[0-9]*" placeholder="工號（只要數字）" aria-label="工號" style="width:100%;text-align:center;font-size:18px;letter-spacing:.15em"><div class="acts"><button class="btn pri" type="submit">進入</button></div><p class="gate-err" id="gateerr" role="alert"></p></form>';
+  g.innerHTML='<form class="gate-box" id="gateform" autocomplete="off"><h1>排班系統</h1><p class="note">請輸入你的工號，才能看到班表</p><input class="field" id="gatein" type="tel" inputmode="numeric" pattern="[0-9]*" placeholder="工號（只要數字）" aria-label="工號" style="width:100%;text-align:center;font-size:18px;letter-spacing:.15em"><div class="acts"><button class="btn pri" type="submit">進入</button></div><p class="gate-err" id="gateerr" role="alert"></p></form>';
   document.body.appendChild(g);
   const f=g.querySelector('#gateform');
   f.addEventListener('submit',async e=>{
@@ -807,7 +809,7 @@ async function admImport(){
 }
 // ---- 管理入口：輸入管理密碼，由後端驗證（不寫入資料）後才顯示匯出／匯入按鈕 ----
 function admLogin(){
-  openModal(`<h2>管理</h2>
+  openModal(`<h2>排休計畫管理</h2>
   <p class="note">輸入管理密碼後，才會顯示「匯出排休 CSV」與「匯入排休 CSV」。密碼不會存在網頁裡，重新整理後需再輸入。</p>
   <div class="row"><input class="field" id="admpw0" type="password" autocomplete="off" placeholder="管理密碼" style="width:220px"></div>
   <p class="note" id="admstat0" role="status" style="min-height:1.5em;font-weight:700"></p>
