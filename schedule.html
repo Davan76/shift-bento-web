@@ -355,7 +355,7 @@ window.claude={use:async n=>{
           let months={}; try{ months=await loadSchedules(d.cfg); }catch(e){ schedErr=String((e&&e.message)||e); }
           schedLoading=false;
           const now=new Date(), key=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'), ks=Object.keys(months).sort();
-          try{ S.cur=months[key]?key:(ks[ks.length-1]||null); }catch(e){}
+          try{ S.cur=months['2027-01']?'2027-01':(months[key]?key:(ks[ks.length-1]||null)); }catch(e){}
           setTimeout(()=>{ next({docs:ks.map(x=>({id:x,exists:true,data:()=>months[x]}))}); try{ render(); }catch(e){} },10);
         });
         return()=>{};
@@ -420,7 +420,7 @@ function barHtml(){
   else if(S.demo&&!S.dbOk) b+=`<div class="banner">目前沒有連到資料庫（可能尚未登入或在預覽中），顯示範例，修改不會儲存。</div>`;
   if(S.slow&&S.demo&&S.dbOk) b+=`<div class="banner err">資料庫回應很慢，先顯示範例；連上後會自動更新。</div>`;
   let a='';
-  if(S.dbOk&&mo) a+=`<button class="btn" data-act="leave">我的排休</button>`;
+  if(S.dbOk&&mo) a+=`<button class="btn" data-act="leave">排休計劃管理</button>`;
   // 匯出／匯入只對通過管理密碼驗證的人顯示；其他人只看到「管理」入口
   if(S.dbOk&&typeof exportLeaveCsv==='function'){
     if(!S.adm) a+=`<button class="btn" data-act="admlogin" aria-label="管理員" title="管理員"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="7" r="3"/><path d="M3 19v-2a5 5 0 0 1 5-5h4m6 8 4-3v-4l-4-2-4 2v4l4 3z"/></svg></button>`;
