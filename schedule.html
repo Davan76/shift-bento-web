@@ -321,7 +321,7 @@ try{ k=sessionStorage.getItem('shift_k'); me=sessionStorage.getItem('shift_me');
 if(!k||!me){ location.replace('index.html'); }
 const PAYLOAD=(k&&me)?encData(k):new Promise(()=>{});
 const SCHED_API='https://shift-leave.davanr.workers.dev';
-let schedErr='', schedLoading=true;
+let schedErr='', schedLoading=true, leaveLoad='loading';
 // 組別：把某人整月的班別（B01~B04）和六種班型（日1、日2、A~D）逐日比對，取差異最少者
 function autoCat(codes,y,m,hol){
   const sh=codes.map(c=>c.slice(0,3)); let best=GROUPS[0],bd=1e9;
@@ -431,7 +431,8 @@ function barHtml(){
   else if(S.demo&&!S.dbOk) b+=`<div class="banner">目前沒有連到資料庫（可能尚未登入或在預覽中），顯示範例，修改不會儲存。</div>`;
   if(S.slow&&S.demo&&S.dbOk) b+=`<div class="banner err">資料庫回應很慢，先顯示範例；連上後會自動更新。</div>`;
   let a='';
-  if(S.dbOk&&mo) a+=`<button class="btn" data-act="leave">排休計劃管理</button>`;
+  if(mo&&leaveLoad!=='ready') b+=`<div class="banner${leaveLoad==='error'?' err':''}">${leaveLoad==='error'?'讀取計畫排休失敗，暫時不顯示休假合計。<button class="btn" data-act="reloadleave">重新讀取排休</button>':'正在讀取計畫排休，休假合計先不顯示。'}</div>`;
+  if(S.dbOk&&mo) a+=`<button class="btn" data-act="leave" ${leaveLoad!=='ready'?'disabled':''}>排休計劃管理</button>`;
   // 匯出／匯入只對通過管理密碼驗證的人顯示；其他人只看到「管理」入口
   if(S.dbOk&&typeof exportLeaveCsv==='function'){
     if(!S.adm) a+=`<button class="btn" data-act="admlogin" aria-label="管理員" title="管理員"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="7" r="3"/><path d="M3 19v-2a5 5 0 0 1 5-5h4m6 8 4-3v-4l-4-2-4 2v4l4 3z"/></svg></button>`;
@@ -480,7 +481,7 @@ function bodyHtml(){
       const flags=(bs[d-1]&&bs[d-1]!==s?' adj':'')+(bad.has(p.id+':'+d)?' bad':'')+(planned?' lv':'')+(S.pick&&S.pick.p===p.id&&S.pick.d===d?' pick':'');
       t+=`<td class="c ${cls}${flags}" data-p="${esc(p.id)}" data-d="${d}" title="${esc(p.name)} ${d} 日 ${planned?'排休（原班別：'+(BLABEL[b]||b)+'）':rest?'班表休':(BLABEL[b]||b)}">${rest||planned?'休':BLABEL[b]||b}</td>`;
     }
-    { const rt=restOf(r), bad=b0!==null&&rt!==b0; t+=`<td class="rd${bad?' rdbad':''}" title="班表休 ${rt} 天；另計排休 ${totalRest-rt} 天${bad?`；班表休與日班基準 ${b0} 天不同`:''}">${totalRest}</td>`; }
+    { const rt=restOf(r), bad=b0!==null&&rt!==b0; t+=`<td class="rd${bad?' rdbad':''}" title="${leaveLoad==='ready'?`班表休 ${rt} 天；另計排休 ${totalRest-rt} 天${bad?`；班表休與日班基準 ${b0} 天不同`:''}`:'排休資料未取得'}">${leaveLoad==='ready'?totalRest:'—'}</td>`; }
     t+='</tr>';
     rowsHtml.push(t);
   });
@@ -714,7 +715,8 @@ document.addEventListener('click',e=>{
   if(act==='goto'){ const c=document.querySelector(`td.c[data-p="${CSS.escape(t.dataset.p)}"][data-d="${t.dataset.d}"]`); if(c) c.scrollIntoView({block:'center',inline:'center'}); return; }
   if(act==='seed') return seedDb();
   if(act==='logout'){ gateClear(); S.me=null; S.adm=false; render(); gateShow(); return; }
-  if(act==='exportcsv'){ if(typeof exportLeaveCsv==='function') exportLeaveCsv(); return; }
+  if(act==='reloadleave') return loadLeave();
+  if(act==='exportcsv'){ if(leaveLoad!=='ready') return toast('請先重新讀取排休'); if(typeof exportLeaveCsv==='function') exportLeaveCsv(); return; }
   if(act==='importcsv'){ if(typeof importLeaveCsvPick==='function') importLeaveCsvPick(); return; }
   if(act==='admsched'){ if(typeof admSched==='function') admSched(); return; }
   if(act==='admlog'){ if(typeof admLog==='function') admLog(); return; }
@@ -774,7 +776,6 @@ function meName(){ const p=S.me&&S.cfg.people.find(x=>x.id===S.me); return p?p.n
     const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]); S.db=db; S.user=user;
     if(!db){ clearTimeout(timer); S.dbOk=false; render(); return; }
     S.dbOk=true; S.canEdit=user?(await user.canEdit()):false; try{ S.uid=user?await user.id():null; }catch(e){ S.uid=null; } render();
-    db.collection('leave').onSnapshot(q=>{ const L={}; q.docs.forEach(d=>{ if(d.exists) L[d.id]=d.data(); }); S.leave=L; render(); },e=>{});
     let gotC=false,gotM=false; const done=()=>{ if(gotC&&gotM){ clearTimeout(timer); S.slow=false; } };
     db.doc('config/main').onSnapshot(s=>{ gotC=true; if(s.exists){ S.cfg=normCfg(s.data()); S.cfgInDb=true; } S.cfgReady=true; if(S.me&&!S.cfg.people.some(x=>x.id===S.me)){ gateClear(); S.me=null; gateShow(); } if(S.demo){ const d=parseId(S.cur||mid(2026,11)); S.months={[mid(d.y,d.m)]:newMonth(S.cfg,d.y,d.m,null)}; S.cur=mid(d.y,d.m); } done(); render(); },e=>{ gotC=true; S.cfgReady=true; done(); });
     db.collection('months').onSnapshot(q=>{
@@ -1175,6 +1176,7 @@ function exportLeaveCsv(){
 // ---- 排休（後端版）----
 function leaveDlg(){
   if(!S.me){ toast('請先輸入工號'); return; }
+  if(leaveLoad!=='ready') return toast('請先重新讀取排休');
   const mo=curMonth(); if(!mo) return;
   const n=dim(mo.y,mo.m), mm=mid(mo.y,mo.m), cur=(((S.leave[S.me]||{}).dates||{})[mm])||[];
   let cal=['日','一','二','三','四','五','六'].map(x=>`<div class="h">${x}</div>`).join('')+'<div style="background:none"></div>'.repeat(wday(mo.y,mo.m,1));
@@ -1183,7 +1185,7 @@ function leaveDlg(){
   openModal(`<h2>我的排休・${monthLabel(mo)}</h2><p class="note">${esc(me?me.name:'')}，點日期切換排休。灰色是班表原有休息日，不能選；另外選的排休用黃底標示，不改原班別。</p><p class="note">${leavePolicyNote}</p><div class="cal" id="lvcal">${cal}</div><div class="acts"><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="lvsave">儲存排休</button></div>`);
 }
 async function leaveSave(){
-  const mo=curMonth(); if(!mo||!S.me) return;
+  const mo=curMonth(); if(!mo||!S.me||leaveLoad!=='ready') return;
   const emp=sessionStorage.getItem('shift_emp')||'';
   const days=selectedLeaveDays(mo,S.me,(((S.leave[S.me]||{}).dates||{})[mid(mo.y,mo.m)])||[]);
   try{
@@ -1194,13 +1196,31 @@ async function leaveSave(){
     closeModal(); render(); toast('已儲存排休（'+days.length+' 天）');
   }catch(e){ toast('連不到伺服器，請稍後再試'); }
 }
-(async function loadLeave(){
+async function loadLeave(){
+  if(!S.me) return;
+  leaveLoad='loading'; render();
   try{
-    const r=await fetch(API+'/api/leave'); const j=await r.json();
-    const L={}; for(const pid of Object.keys(j.leave||{})) L[pid]={personId:pid,dates:j.leave[pid]};
-    S.leave=L; render();
-  }catch(e){}
-})();
+    const r=await fetch(API+'/api/leave',{cache:'no-store'});
+    if(!r.ok) throw new Error('排休讀取失敗');
+    const j=await r.json();
+    if(!j.leave||typeof j.leave!=='object'||Array.isArray(j.leave)) throw new Error('排休資料格式錯誤');
+    const L={};
+    for(const [pid,months] of Object.entries(j.leave)){
+      if(!months||typeof months!=='object'||Array.isArray(months)) throw new Error('排休月份格式錯誤');
+      const dates={};
+      for(const [mm,days] of Object.entries(months)){
+        if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mm)||!Array.isArray(days)) throw new Error('排休日格式錯誤');
+        const parsed=days.map(d=>typeof d==='string'&&/^\d{1,2}$/.test(d)?Number(d):d);
+        if(parsed.some(d=>!Number.isInteger(d)||d<1||d>dim(+mm.slice(0,4),+mm.slice(5)))) throw new Error('排休日超出月份');
+        dates[mm]=[...new Set(parsed)].sort((a,b)=>a-b);
+      }
+      L[pid]={personId:pid,dates};
+    }
+    S.leave=L; leaveLoad='ready';
+  }catch(e){ leaveLoad='error'; }
+  render();
+}
+loadLeave();
 
 })();
 </script>
